@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>未知板块 - 午夜BBS</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js"></script>
+    
+    <style>
+        /* 复古终端字体 */
+        @import url('https://fonts.googleapis.com/css2?family=VT323&family=Noto+Serif+SC:wght@400;700&display=swap');
+
+        :root {
+            --terminal-green: #0f0;
+            --terminal-dark: #001a00;
+            --blood-red: #cc0000;
+        }
+
+        body {
+            background-color: #000;
+            color: var(--terminal-green);
+            font-family: 'VT323', 'Noto Serif SC', monospace;
+            margin: 0; 
+            height: 100vh;
+            overflow: hidden;
+            display: flex; 
+            justify-content: center; 
+            align-items: center;
+        }
+
+        /* 老式 CRT 显示器扫描线与屏幕反光效果 */
+        .crt::before {
+            content: " "; display: block; position: absolute;
+            top: 0; left: 0; bottom: 0; right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            z-index: 2; background-size: 100% 2px, 3px 100%; pointer-events: none;
+        }
+        .crt::after {
+            content: " "; display: block; position: absolute;
+            top: 0; left: 0; bottom: 0; right: 0;
+            background: radial-gradient(circle, rgba(0,0,0,0) 60%, rgba(0,0,0,0.8) 100%);
+            z-index: 3; pointer-events: none;
+        }
+
+        /* 终端显示框 */
+        .terminal-box {
+            width: 90%; max-width: 800px; height: 85vh;
+            background: rgba(0, 10, 0, 0.8);
+            border: 2px solid var(--terminal-green);
+            padding: 20px; box-sizing: border-box;
+            position: relative; z-index: 10;
+            box-shadow: 0 0 15px rgba(0, 255, 0, 0.2), inset 0 0 20px rgba(0, 255, 0, 0.1);
+            overflow-y: auto;
+            text-shadow: 0 0 5px var(--terminal-green);
+        }
+
+        /* 隐藏滚动条 */
+        .terminal-box::-webkit-scrollbar { width: 8px; }
+        .terminal-box::-webkit-scrollbar-track { background: #001100; }
+        .terminal-box::-webkit-scrollbar-thumb { background: var(--terminal-green); }
+
+        /* 打字机光标闪烁 */
+        .cursor {
+            display: inline-block; width: 10px; height: 1.2rem;
+            background-color: var(--terminal-green);
+            animation: blink 1s step-end infinite;
+            vertical-align: bottom;
+        }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+        /* 文本样式 */
+        .line { margin-bottom: 15px; font-size: 1.2rem; line-height: 1.6; opacity: 0; }
+        .system-msg { color: #88ff88; }
+        .rule { padding-left: 20px; border-left: 2px dashed #050; }
+        .corrupted { color: var(--blood-red); text-shadow: 2px 0 0 blue, -2px 0 0 red; font-weight: bold; }
+
+        /* 画面剧烈抖动 */
+        .vhs-glitch { animation: vhs-shake 0.2s infinite; filter: contrast(150%) saturate(200%); }
+        @keyframes vhs-shake {
+            0% { transform: skewX(0deg) translate(0px, 0px); }
+            20% { transform: skewX(-15deg) translate(-5px, 2px); filter: hue-rotate(-50deg); }
+            40% { transform: skewX(15deg) translate(5px, -2px); }
+            60% { transform: skewX(-5deg) translate(-2px, 5px); }
+            80% { transform: skewX(5deg) translate(2px, -5px); filter: hue-rotate(50deg); }
+            100% { transform: skewX(0deg) translate(0px, 0px); }
+        }
+
+        /* 诡异的人脸遮罩 (默认隐藏) */
+        #entity-overlay {
+            position: fixed; inset: 0; z-index: 100; pointer-events: none;
+            background: url('https://images.unsplash.com/photo-1621252179027-94459d278660?q=80&w=1000&auto=format&fit=crop') center/cover;
+            opacity: 0; mix-blend-mode: hard-light; filter: grayscale(100%) contrast(200%) brightness(50%);
+        }
+
+        /* 互动按钮 */
+        .btn-creepy {
+            display: inline-block; margin-top: 20px;
+            background: transparent; color: var(--terminal-green);
+            border: 1px solid var(--terminal-green); padding: 10px 20px;
+            font-family: inherit; font-size: 1.2rem; cursor: pointer;
+            transition: 0.3s;
+        }
+        .btn-creepy:hover { background: var(--terminal-green); color: #000; }
+        .hidden-btn { display: none; }
+
+    </style>
+</head>
+<body class="crt">
+
+    <div id="entity-overlay"></div>
+
+    <div class="terminal-box" id="terminal">
+        <div id="content-area"></div>
+        <div class="cursor" id="typing-cursor"></div>
+    </div>
+
+    <script>
+        const contentArea = document.getElementById('content-area');
+        const cursor = document.getElementById('typing-cursor');
+        const terminal = document.getElementById('terminal');
+        const body = document.body;
+        const entityOverlay = document.getElementById('entity-overlay');
+
+        // 规则怪谈剧本
+        const scriptLines = [
+            { text: "LOGIN DETECTED...", type: "system-msg", delay: 1000 },
+            { text: "IP: 192.168.1.??? (LOCATION: UNKNOWN)", type: "system-msg", delay: 800 },
+            { text: "CONNECTING TO: 隐藏板块 - 规则区", type: "system-msg", delay: 1500 },
+            { text: "--------------------------------------------------", type: "", delay: 500 },
+            { text: "欢迎来到本论坛。在您继续向下浏览之前，请务必熟读并背诵以下规则：", type: "", delay: 2000 },
+            { text: "1. 本论坛只有一种颜色的文字，即绿色。如果您看到红色的字，请立刻闭上眼睛并关闭显示器，直到听见敲门声。", type: "rule", delay: 2500 },
+            { text: "2. 不要在午夜 2:00 到 2:05 之间刷新本页面。如果刷新后发现文章列表里出现了一个名为《我进来了》的帖子，千万不要点开。", type: "rule", delay: 3000 },
+            { text: "3. 我们没有管理员。如果有人私信声称自己是管理员并索要您的住址，在聊天框输入“你不是他”然后拉黑。", type: "rule", delay: 3000 },
+            { text: "4. 当您阅读到这条规则时，请检查您身后是否有除了您之外的倒影。如果有，请假装没发现，继续看屏幕。", type: "rule", delay: 3500 },
+            { text: "5. rUle FIvE iS @#^%&...", type: "rule corrupted", delay: 1500 }, // 开始异变
+            { text: "WARNING: DATA CORRUPTION DETECTED.", type: "system-msg", delay: 1000 },
+            { text: "它 在 看 着 你", type: "corrupted", delay: 2000 },
+        ];
+
+        let currentLine = 0;
+
+        // 打字机核心逻辑
+        function typeWriter(text, className, callback) {
+            const lineDiv = document.createElement('div');
+            lineDiv.className = `line ${className}`;
+            contentArea.appendChild(lineDiv);
+            
+            let charIndex = 0;
+            lineDiv.style.opacity = 1;
+
+            const typingInterval = setInterval(() => {
+                if (charIndex < text.length) {
+                    lineDiv.innerHTML += text.charAt(charIndex);
+                    charIndex++;
+                    terminal.scrollTop = terminal.scrollHeight; // 自动滚到底部
+                } else {
+                    clearInterval(typingInterval);
+                    if (callback) callback();
+                }
+            }, 50 + Math.random() * 50); // 随机打字停顿感
+        }
+
+        // 播放剧本
+        function playScript() {
+            if (currentLine < scriptLines.length) {
+                const lineData = scriptLines[currentLine];
+                
+                // 特定节点的特效触发
+                if (currentLine === 9) { // 规则5乱码时
+                    triggerMildGlitch();
+                }
+                
+                typeWriter(lineData.text, lineData.type, () => {
+                    currentLine++;
+                    setTimeout(playScript, lineData.delay);
+                });
+            } else {
+                // 剧本结束后显示互动按钮
+                showInteractiveButton();
+            }
+        }
+
+        // 轻微干扰
+        function triggerMildGlitch() {
+            terminal.style.filter = "hue-rotate(90deg)";
+            setTimeout(() => terminal.style.filter = "none", 200);
+            setTimeout(() => {
+                terminal.style.filter = "hue-rotate(180deg) invert(1)";
+                setTimeout(() => terminal.style.filter = "none", 150);
+            }, 600);
+        }
+
+        // 结局互动按钮
+        function showInteractiveButton() {
+            const btn = document.createElement('button');
+            btn.className = "btn-creepy";
+            btn.innerText = "我确信我身后没有人 (点击继续)";
+            contentArea.appendChild(btn);
+            terminal.scrollTop = terminal.scrollHeight;
+
+            // 逃跑的按钮特效
+            let hoverCount = 0;
+            btn.addEventListener('mouseenter', () => {
+                hoverCount++;
+                if (hoverCount < 3) {
+                    // 按钮随机乱跑
+                    btn.style.transform = `translate(${Math.random() * 100 - 50}px, ${Math.random() * 50 - 25}px)`;
+                    btn.innerText = "别 点";
+                    btn.style.color = "var(--blood-red)";
+                    btn.style.borderColor = "var(--blood-red)";
+                }
+            });
+
+            // 最终惊吓
+            btn.addEventListener('click', triggerJumpscare);
+        }
+
+        function triggerJumpscare() {
+            // 消除一切UI
+            terminal.style.display = 'none';
+            body.classList.add('vhs-glitch');
+            
+            // 闪现鬼影
+            anime({
+                targets: entityOverlay,
+                opacity: [0, 0.8, 0.1, 0.9, 0],
+                duration: 800,
+                easing: 'steps(5)',
+                complete: () => {
+                    body.classList.remove('vhs-glitch');
+                    body.style.backgroundColor = '#cc0000';
+                    setTimeout(() => {
+                        body.style.backgroundColor = '#000';
+                        document.body.innerHTML = '<div style="color:red; font-size: 2rem; position:absolute; top:50%; left:50%; transform:translate(-50%, -50%); font-family:monospace;">你 回 头 了</div>';
+                    }, 2000);
+                }
+            });
+        }
+
+        // 启动伪装终端
+        setTimeout(playScript, 1500);
+
+    </script>
+</body>
+</html>
